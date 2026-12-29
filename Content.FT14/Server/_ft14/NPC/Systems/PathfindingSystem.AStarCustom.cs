@@ -272,5 +272,3 @@ public sealed partial class PathfindingSystem
         return baseModifier * OctileDistance(end, start);
     }
 }
-
-
