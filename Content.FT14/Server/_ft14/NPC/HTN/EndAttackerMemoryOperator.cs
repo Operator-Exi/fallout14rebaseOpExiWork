@@ -12,13 +12,10 @@ namespace Content.Server._ft14.NPC.HTN;
 /// </summary>
 public sealed partial class EndAttackerMemoryOperator : HTNOperator
 {
-    [Dependency] private IEntityManager _entManager = default!;
-
     public override void PlanShutdown(NPCBlackboard blackboard)
     {
         base.PlanShutdown(blackboard);
 
-        var owner = blackboard.GetValue<EntityUid>(NPCBlackboard.Owner);
-        _entManager.System<AwarenessNPCSystem>().EndAttackerMemory(owner);
+        AwarenessNPCSystem.EndAttackerMemory(blackboard);
     }
 }

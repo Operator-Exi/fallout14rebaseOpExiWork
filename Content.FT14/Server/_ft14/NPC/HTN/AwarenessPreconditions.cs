@@ -64,7 +64,7 @@ public sealed partial class AwayFromPostPrecondition : HTNPrecondition
 
         if (distance <= range)
         {
-            awareness.AtPost(owner);
+            awareness.AtPost(blackboard);
             return false;
         }
 
@@ -94,7 +94,6 @@ public sealed partial class AttackerRememberedPrecondition : HTNPrecondition
             return false;
         }
 
-        var owner = blackboard.GetValue<EntityUid>(NPCBlackboard.Owner);
-        return _entManager.System<AwarenessNPCSystem>().RemembersAttacker(owner);
+        return _entManager.System<AwarenessNPCSystem>().RemembersAttacker(blackboard);
     }
 }

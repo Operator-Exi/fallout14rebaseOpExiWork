@@ -150,7 +150,7 @@ namespace Content.Server.NPC.Systems
                     continue;
 
                 // #Astra Added - only mobs that can do something about it take up a place among the responders
-                if (!HasComp<AwarenessNPCComponent>(other.Owner) && !HasComp<NPCRetaliationComponent>(other.Owner))
+                if (!_awareness.IsAware(other.Owner) && !HasComp<NPCRetaliationComponent>(other.Owner))
                     continue;
 
                 var distance = (_transform.GetWorldPosition(other.Owner) - center.Position).LengthSquared();

@@ -1,6 +1,9 @@
 // #Astra Added - AI mobs remember their post and where they were last hit from, and a hit wakes a sleeping mob
+using System.Diagnostics.CodeAnalysis;
+using Content.Server.NPC;
 using Content.Server.NPC.HTN;
 using Content.Server.NPC.HTN.PrimitiveTasks.Operators;
+using Content.Shared._ft14.NPC;
 using Content.Shared._ft14.PowerArmor.Frame;
 using Content.Shared.CombatMode;
 using Content.Shared.Damage.Systems;
@@ -22,6 +25,7 @@ namespace Content.Server._ft14.NPC;
 /// <item>writes where that hit came from to its blackboard, the spot NPCGoToAttackerCompound walks to</item>
 /// </list>
 /// The mob does not need NPCRetaliation for any of this.
+/// Everything the mob remembers is on its HTN blackboard, under the keys below. There is no component for it.
 /// </summary>
 public sealed partial class AwarenessNPCSystem : EntitySystem
 {
@@ -43,6 +47,36 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
     /// Blackboard key for where the last hit came from, an <see cref="EntityCoordinates"/>.
     /// </summary>
     public const string AttackerKey = "AttackerCoordinates";
+
+    /// <summary>
+    /// Blackboard key for who hit the mob last, an <see cref="EntityUid"/>. Absent when nobody is remembered.
+    /// </summary>
+    public const string AttackerEntityKey = "AttackerEntity";
+
+    /// <summary>
+    /// Blackboard key for when the mob stops caring where the last hit came from, a <see cref="TimeSpan"/>.
+    /// </summary>
+    public const string AttackerMemoryEndKey = "AttackerMemoryEnd";
+
+    /// <summary>
+    /// Blackboard key for the time until which the proximity sleep leaves the mob awake, a <see cref="TimeSpan"/>.
+    /// </summary>
+    public const string AwakeUntilKey = "AwakeUntil";
+
+    /// <summary>
+    /// Blackboard key, true while a player has the mob as a follower. When they let it go, where it stands becomes its post.
+    /// </summary>
+    public const string RecruitedKey = "WasRecruited";
+
+    // Bookkeeping of the walk back to the post, see CheckReturn.
+    // When the walk last got closer and how far away it was then:
+    public const string ReturnProgressTimeKey = "ReturnProgressTime";
+    public const string ReturnProgressDistanceKey = "ReturnProgressDistance";
+    // When the mob last thought about walking back. A gap means it was busy with something else in between:
+    public const string ReturnCheckedTimeKey = "ReturnCheckedTime";
+    // Walks back that failed one after the other (no path), and the HTN failure time of the last one counted:
+    public const string ReturnFailuresKey = "ReturnFailures";
+    public const string ReturnFailureCountedKey = "ReturnFailureCounted";
 
     /// <summary>
     /// A walk back to the post that gets no closer for this long is given up, and the mob's post becomes where it stands.
@@ -78,8 +112,8 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
 
         Subs.CVar(_config, AwarenessCVars.AttackerMemory, v => _memory = TimeSpan.FromSeconds(Math.Max(v, 0f)), true);
 
-        SubscribeLocalEvent<AwarenessNPCComponent, DamageDealtEvent>(OnDamageDealt);
-        SubscribeLocalEvent<AwarenessNPCComponent, DisarmedEvent>(OnDisarmed);
+        SubscribeLocalEvent<ProximityNPCComponent, DamageDealtEvent>(OnDamageDealt);
+        SubscribeLocalEvent<ProximityNPCComponent, DisarmedEvent>(OnDisarmed);
     }
 
     /// <summary>
@@ -90,7 +124,6 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
         if (!TryComp<HTNComponent>(uid, out var htn))
             return;
 
-        EnsureComp<AwarenessNPCComponent>(uid);
         SetHome(uid, htn);
     }
 
@@ -133,60 +166,79 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
     }
 
     /// <summary>
+    /// True for the mobs this system looks after: AI mobs that sleep by proximity.
+    /// </summary>
+    public bool IsAware(EntityUid uid)
+    {
+        return HasComp<ProximityNPCComponent>(uid) && HasComp<HTNComponent>(uid);
+    }
+
+    // The memory only needs a blackboard. Proximity sleep decides who gets a post and who is told of hits, not who can remember.
+    private bool TryGetBlackboard(EntityUid uid, [NotNullWhen(true)] out HTNComponent? htn)
+    {
+        return TryComp(uid, out htn);
+    }
+
+    private T? Get<T>(NPCBlackboard blackboard, string key)
+    {
+        return blackboard.TryGetValue<T>(key, out var value, EntityManager) ? value : default;
+    }
+
+    /// <summary>
     /// Called by AwayFromPostPrecondition each time a mob that is away from its post plans.
     /// True if it should walk back. False once the walk has stalled or failed too often, and then where it stands is its post.
     /// </summary>
     public bool CheckReturn(EntityUid uid, float distance)
     {
-        if (!TryComp<AwarenessNPCComponent>(uid, out var comp))
+        if (!TryGetBlackboard(uid, out var htn))
             return true;
 
+        var blackboard = htn.Blackboard;
         var now = _timing.CurTime;
 
         // A post that can't be reached fails the walk straight away, every time. Three of those in a row and it
         // is given up, without asking for paths until the stall rule below notices.
-        if (TryComp<HTNComponent>(uid, out var failedHtn) &&
-            failedHtn.LastFailureKind == HTNFailureKind.OperatorFailed &&
-            failedHtn.LastFailureTime > comp.ReturnFailureCounted &&
-            failedHtn.LastFailedTask?.Operator is MoveToOperator { TargetKey: HomeKey })
+        if (htn.LastFailureKind == HTNFailureKind.OperatorFailed &&
+            htn.LastFailureTime > Get<TimeSpan>(blackboard, ReturnFailureCountedKey) &&
+            htn.LastFailedTask?.Operator is MoveToOperator { TargetKey: HomeKey })
         {
-            comp.ReturnFailureCounted = failedHtn.LastFailureTime;
-            comp.ReturnFailures++;
+            var failures = Get<int>(blackboard, ReturnFailuresKey) + 1;
+            blackboard.SetValue(ReturnFailureCountedKey, htn.LastFailureTime);
+            blackboard.SetValue(ReturnFailuresKey, failures);
 
-            if (comp.ReturnFailures >= ReturnMaxFailures)
+            if (failures >= ReturnMaxFailures)
             {
-                comp.ReturnFailures = 0;
-                SetHome(uid, failedHtn);
+                blackboard.SetValue(ReturnFailuresKey, 0);
+                SetHome(uid, htn);
                 return false;
             }
         }
 
-        var fresh = comp.ReturnCheckedTime is not { } last || now - last > ReturnCheckGap;
-        comp.ReturnCheckedTime = now;
+        var fresh = !blackboard.TryGetValue<TimeSpan>(ReturnCheckedTimeKey, out var last, EntityManager) ||
+                    now - last > ReturnCheckGap;
+        blackboard.SetValue(ReturnCheckedTimeKey, now);
 
-        if (fresh || distance <= comp.ReturnProgressDistance - ReturnProgressStep)
+        if (fresh || distance <= Get<float>(blackboard, ReturnProgressDistanceKey) - ReturnProgressStep)
         {
-            comp.ReturnProgressTime = now;
-            comp.ReturnProgressDistance = distance;
+            blackboard.SetValue(ReturnProgressTimeKey, now);
+            blackboard.SetValue(ReturnProgressDistanceKey, distance);
             return true;
         }
 
-        if (now - comp.ReturnProgressTime < ReturnStallTime)
+        if (now - Get<TimeSpan>(blackboard, ReturnProgressTimeKey) < ReturnStallTime)
             return true;
 
-        if (TryComp<HTNComponent>(uid, out var htn))
-            SetHome(uid, htn);
-
+        SetHome(uid, htn);
         return false;
     }
 
     /// <summary>
     /// Called by AwayFromPostPrecondition when a mob plans while standing at its post: failed walks back count from zero again.
     /// </summary>
-    public void AtPost(EntityUid uid)
+    public void AtPost(NPCBlackboard blackboard)
     {
-        if (TryComp<AwarenessNPCComponent>(uid, out var comp))
-            comp.ReturnFailures = 0;
+        if (blackboard.ContainsKey(ReturnFailuresKey))
+            blackboard.SetValue(ReturnFailuresKey, 0);
     }
 
     /// <summary>
@@ -195,23 +247,25 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
     /// </summary>
     public bool SweepCheck(EntityUid uid, bool recruited)
     {
-        if (!TryComp<AwarenessNPCComponent>(uid, out var comp))
+        if (!TryGetBlackboard(uid, out var htn))
             return false;
+
+        var blackboard = htn.Blackboard;
+        var wasRecruited = Get<bool>(blackboard, RecruitedKey);
 
         if (recruited)
         {
-            comp.WasRecruited = true;
+            if (!wasRecruited)
+                blackboard.SetValue(RecruitedKey, true);
         }
-        else if (comp.WasRecruited)
+        else if (wasRecruited)
         {
             // Let go by its commander: stay here, as before, and don't walk back to where it was found.
-            comp.WasRecruited = false;
-
-            if (TryComp<HTNComponent>(uid, out var htn))
-                SetHome(uid, htn);
+            blackboard.SetValue(RecruitedKey, false);
+            SetHome(uid, htn);
         }
 
-        return _timing.CurTime < comp.AwakeUntil;
+        return _timing.CurTime < Get<TimeSpan>(blackboard, AwakeUntilKey);
     }
 
     /// <summary>
@@ -219,18 +273,24 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
     /// </summary>
     public bool RemembersAttacker(EntityUid uid)
     {
-        return TryComp<AwarenessNPCComponent>(uid, out var comp) && _timing.CurTime < comp.AttackerMemoryEnd;
+        return TryGetBlackboard(uid, out var htn) && RemembersAttacker(htn.Blackboard);
+    }
+
+    /// <inheritdoc cref="RemembersAttacker(EntityUid)"/>
+    public bool RemembersAttacker(NPCBlackboard blackboard)
+    {
+        return _timing.CurTime < Get<TimeSpan>(blackboard, AttackerMemoryEndKey);
     }
 
     /// <summary>
     /// Tells the mob it was attacked by this entity from where the entity stands now.
     /// A player's attack also wakes it and keeps it awake for a while. Another AI mob's attack is only noted by a mob
     /// that is awake already, so two packs with no player near cannot keep each other awake.
-    /// Does nothing for mobs without the component.
+    /// Does nothing for mobs without HTN.
     /// </summary>
-    public void NoteAttacker(Entity<AwarenessNPCComponent?> ent, EntityUid attacker)
+    public void NoteAttacker(EntityUid uid, EntityUid attacker)
     {
-        if (!Resolve(ent, ref ent.Comp, false) || !TryComp<HTNComponent>(ent.Owner, out var htn))
+        if (!TryGetBlackboard(uid, out var htn))
             return;
 
         var xform = Transform(attacker);
@@ -240,21 +300,22 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
 
         var byPlayer = IsPlayer(attacker);
 
-        if (!byPlayer && !HasComp<ActiveNPCComponent>(ent.Owner))
+        if (!byPlayer && !HasComp<ActiveNPCComponent>(uid))
             return;
 
+        var blackboard = htn.Blackboard;
         var now = _timing.CurTime;
-        var remembered = now < ent.Comp.AttackerMemoryEnd;
+        var remembered = RemembersAttacker(blackboard);
 
-        ent.Comp.LastAttacker = attacker;
-        ent.Comp.AttackerMemoryEnd = now + _memory;
+        blackboard.SetValue(AttackerEntityKey, attacker);
+        blackboard.SetValue(AttackerMemoryEndKey, now + _memory);
         // Only ever overwritten, never removed, see EndAttackerMemory
-        htn.Blackboard.SetValue(AttackerKey, _transform.GetMoverCoordinates(attacker, xform));
+        blackboard.SetValue(AttackerKey, _transform.GetMoverCoordinates(attacker, xform));
 
         if (byPlayer)
         {
-            ent.Comp.AwakeUntil = now + _memory;
-            _proximity.WakeForThreat(ent.Owner);
+            blackboard.SetValue(AwakeUntilKey, now + _memory);
+            _proximity.WakeForThreat(uid);
         }
 
         // Under steady fire one replan is enough, the plan it makes keeps running.
@@ -274,43 +335,50 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
     /// <summary>
     /// Drops the memory of this attacker, if it is the one remembered.
     /// </summary>
-    public void ForgetAttacker(Entity<AwarenessNPCComponent?> ent, EntityUid attacker)
+    public void ForgetAttacker(EntityUid uid, EntityUid attacker)
     {
-        if (!Resolve(ent, ref ent.Comp, false) || ent.Comp.LastAttacker != attacker)
+        if (!TryGetBlackboard(uid, out var htn) ||
+            !htn.Blackboard.TryGetValue<EntityUid>(AttackerEntityKey, out var last, EntityManager) ||
+            last != attacker)
+        {
             return;
+        }
 
-        EndAttackerMemory(ent);
+        EndAttackerMemory(htn.Blackboard);
     }
 
     /// <summary>
     /// Ends the memory of where the last hit came from. Called by EndAttackerMemoryOperator when the walk there is over.
     /// The spot stays on the blackboard on purpose. A plan worked out a moment ago may still start its walk to it,
-    /// and MoveToOperator throws if its key is gone. Whether the spot still means anything is decided here only.
+    /// and MoveToOperator throws if its key is gone. Whether the spot still means anything is decided by the end time only.
     /// </summary>
-    public void EndAttackerMemory(Entity<AwarenessNPCComponent?> ent)
+    public static void EndAttackerMemory(NPCBlackboard blackboard)
     {
-        if (!Resolve(ent, ref ent.Comp, false))
-            return;
+        if (blackboard.ContainsKey(AttackerEntityKey))
+            blackboard.Remove<EntityUid>(AttackerEntityKey);
 
-        ent.Comp.LastAttacker = null;
-        ent.Comp.AttackerMemoryEnd = TimeSpan.Zero;
+        if (blackboard.ContainsKey(AttackerMemoryEndKey))
+            blackboard.SetValue(AttackerMemoryEndKey, TimeSpan.Zero);
     }
 
     /// <summary>
     /// A shove ends a downed-target grace like a hit does, also for packmates that give no grace themselves.
     /// </summary>
-    private void OnDisarmed(Entity<AwarenessNPCComponent> ent, ref DisarmedEvent args)
+    private void OnDisarmed(Entity<ProximityNPCComponent> ent, ref DisarmedEvent args)
     {
-        if (args.Source == ent.Owner || TerminatingOrDeleted(args.Source))
+        if (args.Source == ent.Owner || TerminatingOrDeleted(args.Source) || !HasComp<HTNComponent>(ent.Owner))
             return;
 
         _grace.OnDamagedBy(ent.Owner, _powerArmor.Occupant(args.Source));
     }
 
-    private void OnDamageDealt(Entity<AwarenessNPCComponent> ent, ref DamageDealtEvent args)
+    private void OnDamageDealt(Entity<ProximityNPCComponent> ent, ref DamageDealtEvent args)
     {
         // Only hits somebody dealt. Fire, radiation and the like have no origin and must not keep a mob awake.
         if (!args.AnyPositive || args.Origin is not { } origin || TerminatingOrDeleted(origin))
+            return;
+
+        if (!HasComp<HTNComponent>(ent.Owner))
             return;
 
         var attacker = _powerArmor.Occupant(origin);
@@ -323,6 +391,6 @@ public sealed partial class AwarenessNPCSystem : EntitySystem
         if (_faction.IsEntityFriendly(ent.Owner, attacker))
             return;
 
-        NoteAttacker((ent.Owner, ent.Comp), attacker);
+        NoteAttacker(ent.Owner, attacker);
     }
 }
