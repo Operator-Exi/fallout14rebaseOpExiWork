@@ -42,7 +42,9 @@ public sealed class F14NpcPlannerCompareTest
 
 public sealed class F14NpcPlannerTest : GameTest
 {
-    private static readonly ProtoId<HTNCompoundPrototype> IdleCompound = "IdleCompound";
+    // A plain string, not a static ProtoId: the YAML linter checks static id fields on the client too, and the
+    // client has no HTN compound prototypes.
+    private const string IdleCompound = "IdleCompound";
 
     [SidedDependency(Side.Server)] private HTNSystem _htn = default!;
     [SidedDependency(Side.Server)] private NPCSystem _npc = default!;
@@ -81,7 +83,7 @@ public sealed class F14NpcPlannerTest : GameTest
                 _htn.ShutdownPlan(htn);
             }
 
-            var wait = SProtoMan.Index(IdleCompound)
+            var wait = SProtoMan.Index<HTNCompoundPrototype>(IdleCompound)
                 .Branches
                 .SelectMany(b => b.Tasks)
                 .OfType<HTNPrimitiveTask>()
@@ -129,7 +131,7 @@ public sealed class F14NpcPlannerTest : GameTest
                 _htn.ShutdownPlan(htn);
             }
 
-            var wait = SProtoMan.Index(IdleCompound)
+            var wait = SProtoMan.Index<HTNCompoundPrototype>(IdleCompound)
                 .Branches
                 .SelectMany(b => b.Tasks)
                 .OfType<HTNPrimitiveTask>()
