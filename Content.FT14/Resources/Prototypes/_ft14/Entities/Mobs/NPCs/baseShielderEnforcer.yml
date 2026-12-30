@@ -56,8 +56,8 @@
       NavClimb: !type:Bool true
       NavPry: !type:Bool false # #Cythisiax Edited - owner: raiders never pry doors
       NavSmash: !type:Bool true # #Cythisiax Edited - owner: raiders smash doors, barricades and obstacles
-      AggroVisionRadius: !type:Single 18.0 # #Cythisiax Fixed - live fork default, Wizden's is 10 #Astra Edited - was 14, kept the same as N14BaseMobRaider
-      VisionRadius: !type:Single 13.5 # #Astra Edited - was 10.5
+      AggroVisionRadius: !type:Single 16.0 # #Cythisiax Fixed - live fork default, Wizden's is 10 #Astra Edited - was 14, kept the same as N14BaseMobRaider
+      VisionRadius: !type:Single 12.0 # #Astra Edited - was 10.5
       MeleeRange: !type:Single 1.5
     # #Cythisiax Removed - Prying component, it let raiders pry a door just by activating it
   - type: MeleeWeapon

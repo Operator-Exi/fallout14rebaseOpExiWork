@@ -24,9 +24,10 @@
       NavSmash: !type:Bool true
       # #Astra Added - robots open doors instead of only breaking them, and see further than the default 10
       # tiles (they wake at 20). Every robot below with its own blackboard has to repeat these three keys.
+      # Vision 12 / aggro 16 after playtest: 13.5 / 18 spotted players well past the top and bottom screen edge.
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: Sprite
     drawdepth: Mobs
   - type: Physics
@@ -168,8 +169,8 @@
       NavSmash: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: MobThresholds
     thresholds:
       0: Alive
@@ -327,8 +328,8 @@
       NavSmash: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: AggroSound #Misfits Change
     sound:
       collection: N14ProtectronAttack
@@ -467,8 +468,8 @@
       NavSmash: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   # Misfits Add - robot/broadcast languages when player-controlled.
   - type: LanguageKnowledge
     speaks:
@@ -800,8 +801,8 @@
       NavSmash: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: AggroSound #Misfits Change
     sound:
       collection: N14HandyAttack
@@ -899,8 +900,8 @@
       NavSmash: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: AggroSound #Misfits Change
     sound:
       collection: N14GutsyAttack
@@ -988,8 +989,8 @@
       NavSmash: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: AggroSound #Misfits Change
     sound:
       collection: N14ProtectronAttack
@@ -1069,8 +1070,8 @@
       NavSmash: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: Destructible # Misfits Change - Eyebot specific death sound
     f14Thresholds: # #Cythisiax Edited - replaces inherited thresholds, as in the fork
     - trigger: !type:DamageTrigger
@@ -1278,8 +1279,8 @@
       NavClimb: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: TriggerOnMobstateChange
     mobState:
     - Dead
@@ -1477,8 +1478,8 @@
       NavClimb: !type:Bool true
       # #Astra Added - a child blackboard replaces the parent one, so the base robot keys are copied here
       NavInteract: !type:Bool true
-      VisionRadius: !type:Single 13.5
-      AggroVisionRadius: !type:Single 18.0
+      VisionRadius: !type:Single 12.0
+      AggroVisionRadius: !type:Single 16.0
   - type: TriggerOnMobstateChange
     mobState:
     - Dead

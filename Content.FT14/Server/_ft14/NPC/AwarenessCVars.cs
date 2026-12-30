@@ -8,9 +8,10 @@ public sealed class AwarenessCVars
 {
     /// <summary>
     /// How far, in tiles, a hurt mob's packmates hear it and join in. 0 turns pack assist off.
+    /// 12 after playtest, at 14 packs came in from well off screen.
     /// </summary>
     public static readonly CVarDef<float> AssistRange =
-        CVarDef.Create("npc.assist_range", 14f, CVar.SERVERONLY);
+        CVarDef.Create("npc.assist_range", 12f, CVar.SERVERONLY);
 
     /// <summary>
     /// The most packmates that answer one call for help, nearest first. 0 turns pack assist off.
